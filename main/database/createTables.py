@@ -7,6 +7,6 @@ import json
 Base.metadata.create_all(engine)
 
 # Unfinished import step. execute() below still needs a SQL statement before this script can finish.
-insertDataSQL = ""
+insertDataSql = ""
 with engine.connect() as connection:
     connection.execute()

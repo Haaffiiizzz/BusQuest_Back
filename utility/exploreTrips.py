@@ -18,24 +18,24 @@ directionShapes = {}
 
 # One direction can have several paths when some buses turn early or take a different street.
 for trip in testRouteTrips:
-    directionID = trip["direction_id"]
-    shapeID = trip["shape_id"]
-    tripID = trip["trip_id"]
+    directionId = trip["direction_id"]
+    shapeId = trip["shape_id"]
+    tripId = trip["trip_id"]
 
     # Count stop visits to compare the coverage of trips on each path.
-    stopCount = len(allStopTimes[tripID])
+    stopCount = len(allStopTimes[tripId])
 
-    if directionID not in directionShapes:
-        directionShapes[directionID] = {}
+    if directionId not in directionShapes:
+        directionShapes[directionId] = {}
 
-    if shapeID not in directionShapes[directionID]:
-        directionShapes[directionID][shapeID] = {
+    if shapeId not in directionShapes[directionId]:
+        directionShapes[directionId][shapeId] = {
             "tripCount": 0,
             "maxStops": 0,
-            "longestTripID": None
+            "longestTripId": None
         }
 
-    shape = directionShapes[directionID][shapeID]
+    shape = directionShapes[directionId][shapeId]
 
     # Count how many trips use this shape
     shape["tripCount"] += 1
@@ -43,40 +43,40 @@ for trip in testRouteTrips:
     # Keep track of the trip with the most stops
     if stopCount > shape["maxStops"]:
         shape["maxStops"] = stopCount
-        shape["longestTripID"] = tripID
+        shape["longestTripId"] = tripId
 
 
 # Print results
-for directionID, shapes in directionShapes.items():
-    print(f"\nDirection {directionID}")
+for directionId, shapes in directionShapes.items():
+    print(f"\nDirection {directionId}")
     print(f"Unique shapes: {len(shapes)}")
 
     # Compare how often each path runs with how many stops its longest trip serves.
-    for shapeID, data in shapes.items():
+    for shapeId, data in shapes.items():
         print(
-            f"Shape {shapeID}: "
+            f"Shape {shapeId}: "
             f"{data['tripCount']} trips, "
             f"max {data['maxStops']} stops, "
-            f"trip {data['longestTripID']}"
+            f"trip {data['longestTripId']}"
         )
 
 
 # Find the shape with the most stops in each direction
 print("\nRepresentative shapes")
 
-for directionID, shapes in directionShapes.items():
+for directionId, shapes in directionShapes.items():
 
-    longestShapeID = None
+    longestShapeId = None
     mostStops = 0
 
     # Use the largest stop count to explain why a less frequent path might appear on the map.
-    for shapeID, data in shapes.items():
+    for shapeId, data in shapes.items():
         if data["maxStops"] > mostStops:
             mostStops = data["maxStops"]
-            longestShapeID = shapeID
+            longestShapeId = shapeId
 
     print(
-        f"Direction {directionID}: "
-        f"Shape {longestShapeID}, "
+        f"Direction {directionId}: "
+        f"Shape {longestShapeId}, "
         f"{mostStops} stops"
     )

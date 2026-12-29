@@ -9,8 +9,8 @@ load_dotenv()
 databasePassword = os.getenv("DATABASE_PASSWORD")
 
 # The engine connects to the local BusQuest database when a tool requests a connection.
-databaseURL = f"postgresql+psycopg2://postgres:{databasePassword}@localhost/busquest"
-engine = create_engine(databaseURL)
+databaseUrl = f"postgresql+psycopg2://postgres:{databasePassword}@localhost/busquest"
+engine = create_engine(databaseUrl)
 
 # Create a session with Session() to work with the transit models in models.py.
 Session = sessionmaker(bind=engine)

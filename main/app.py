@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
+from main.route_geometry import offsetSharedPaths
 from update_transit import STAMP
 
 # The Bus routes screen uses these two GET endpoints. Browser clients can read them across origins.
@@ -31,10 +32,15 @@ FEED_FILES = (
 )
 
 
-def read_last_changed():
+def camelField(field: str) -> str:
+    first, *rest = field.split("_")
+    return first + "".join(word.capitalize() for word in rest)
+
+
+def readLastChanged():
     # Only the publication timestamp is needed to check for updates.
     try:
-        stamp = json.loads(STAMP.read_bytes())["last_changed"]
+        stamp = json.loads(STAMP.read_bytes())["lastChanged"]
         # A missing or invalid time must not make a phone discard its saved routes.
         if type(stamp) is not int or stamp <= 0:
             raise ValueError("Invalid timestamp")
@@ -45,7 +51,7 @@ def read_last_changed():
 
 # Reuse the prepared response until a new timestamp is published.
 @lru_cache(maxsize=1)
-def build_snapshot(last_changed: int):
+def buildSnapshot(lastChanged: int):
     routes, shapes, trips = (json.loads(path.read_bytes()) for path in FEED_FILES[:3])
     # The trip headsign becomes the destination shown after "To" in the top panel.
     headsigns = {
@@ -67,14 +73,19 @@ def build_snapshot(last_changed: int):
             for row in csv.DictReader(source)
         }
     # Every searchable route needs map data. Reject a partial import before phones save it.
-    catalog = json.loads(FEED_FILES[4].read_bytes())
+    # Translate GTFS column names once. Keep route IDs and field values exactly as published.
+    rawCatalog = json.loads(FEED_FILES[4].read_bytes())
+    catalog = {
+        routeId: {camelField(field): value for field, value in route.items()}
+        for routeId, route in rawCatalog.items()
+    }
     if not catalog or catalog.keys() != routes.keys():
         raise ValueError("Incomplete route catalog")
 
     # Keep all directions together so Switch can redraw the map without another download.
-    for route_id, route in catalog.items():
+    for routeId, route in catalog.items():
         directions = []
-        for key, trip in routes[route_id]["directions"].items():
+        for key, trip in routes[routeId]["directions"].items():
             # Sort numerically so point 10 follows point 9 when the map draws the colored line.
             points = sorted(shapes[trip["shape_id"]], key=lambda p: int(p["shape_pt_sequence"]))
             # The map needs at least two points for a line and one stop for the trip details.
@@ -92,30 +103,32 @@ def build_snapshot(last_changed: int):
             })
         if not directions:
             raise ValueError("Missing directions")
+        # Separate shared map lines once per publication. Stops stay at their original coordinates.
+        offsetSharedPaths(directions)
         route["directions"] = directions
 
     # Send the publication time and routes together so the phone can save them as one file.
     return json.dumps(
-        {"last_changed": last_changed, "routes": catalog},
+        {"lastChanged": lastChanged, "routes": catalog},
         separators=(",", ":"), allow_nan=False,
     ).encode()
 
 
 # Reopening Bus routes with a saved copy only needs this small check.
-@app.get("/transit/last-changed")
-def last_changed(response: Response):
+@app.get("/transit/lastChanged")
+def lastChanged(response: Response):
     """Return just the published timestamp in Unix milliseconds."""
     # Ask intermediaries to leave the timestamp uncached so phones see a new publication.
     response.headers["Cache-Control"] = "no-store"
-    return {"last_changed": read_last_changed()}
+    return {"lastChanged": readLastChanged()}
 
 
 # The app downloads the full map on first use or when the published time is newer.
 @app.get("/transit")
-def transit(requested_at: int | None = None):
+def transit(requestedAt: int | None = None):
     """Send the full feed. The client request time never determines freshness."""
     try:
-        body = build_snapshot(read_last_changed())
+        body = buildSnapshot(readLastChanged())
     # A failed download lets the app keep its last working map or offer Retry on first use.
     except (OSError, KeyError, ValueError, TypeError, AttributeError, csv.Error) as error:
         raise HTTPException(status_code=503, detail="Transit data unavailable") from error

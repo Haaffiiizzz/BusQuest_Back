@@ -19,12 +19,12 @@ with open("data/main/trips.json", "r") as tripsFile, \
 
     # Only inspect direction 1. The same stop can appear many times across scheduled trips.
     for trip in filter(lambda x: x["direction_id"] == "1", testRouteTrips):
-        tripID = trip["trip_id"]
+        tripId = trip["trip_id"]
 
         # Follow each stop ID from the timetable to its stop record.
-        for stopTime in allStopTimes[tripID]:
-            stopID = stopTime["stop_id"]
-            stop = allStops[stopID]
+        for stopTime in allStopTimes[tripId]:
+            stopId = stopTime["stop_id"]
+            stop = allStops[stopId]
 
             result.append(stop)
 

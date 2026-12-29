@@ -11,29 +11,29 @@ with open("data/main/stop_times.json", "r") as file:
 routeShapes = {}
 
 # Group the path choices by route number and direction, like the two levels of selection in the app.
-for routeID, trips in allTrips.items():
-    routeShapes[routeID] = {}
+for routeId, trips in allTrips.items():
+    routeShapes[routeId] = {}
 
     for trip in trips:
-        tripID = trip["trip_id"]
-        directionID = trip["direction_id"]
-        stopCount = len(allStopTimes[tripID])
+        tripId = trip["trip_id"]
+        directionId = trip["direction_id"]
+        stopCount = len(allStopTimes[tripId])
 
         # Record the first trip as the starting path for this direction.
-        if directionID not in routeShapes[routeID]:
-            routeShapes[routeID][directionID] = {
-                "trip_id": tripID,
+        if directionId not in routeShapes[routeId]:
+            routeShapes[routeId][directionId] = {
+                "trip_id": tripId,
                 "shape_id": trip["shape_id"],
                 "stop_count": stopCount
             }
             continue
 
-        currentBest = routeShapes[routeID][directionID]
+        currentBest = routeShapes[routeId][directionId]
 
         # Replace it only when another trip serves more stops. Equal counts keep the earlier trip.
         if stopCount > currentBest["stop_count"]:
-            routeShapes[routeID][directionID] = {
-                "trip_id": tripID,
+            routeShapes[routeId][directionId] = {
+                "trip_id": tripId,
                 "shape_id": trip["shape_id"],
                 "stop_count": stopCount
             }

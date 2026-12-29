@@ -20,11 +20,11 @@ routesData = {}
 
 
 # Group the scheduled trips under the route number a rider searches for.
-for routeID, trips in allTrips.items():
+for routeId, trips in allTrips.items():
 
-    route = allRoutes[routeID]
+    route = allRoutes[routeId]
 
-    routesData[routeID] = {
+    routesData[routeId] = {
         "route": route,
         "directions": {}
     }
@@ -32,26 +32,26 @@ for routeID, trips in allTrips.items():
     # Compare trips within each direction so Switch can show a different path on the way back.
     for trip in trips:
 
-        tripID = trip["trip_id"]
-        directionID = trip["direction_id"]
+        tripId = trip["trip_id"]
+        directionId = trip["direction_id"]
 
-        stopCount = len(allStopTimes[tripID])
+        stopCount = len(allStopTimes[tripId])
 
         # Start with the first trip seen for this direction and remember its map shape.
-        if directionID not in routesData[routeID]["directions"]:
-            routesData[routeID]["directions"][directionID] = {
-                "trip_id": tripID,
+        if directionId not in routesData[routeId]["directions"]:
+            routesData[routeId]["directions"][directionId] = {
+                "trip_id": tripId,
                 "shape_id": trip["shape_id"],
                 "stop_count": stopCount,
                 "stops": []
             }
 
-        currentTrip = routesData[routeID]["directions"][directionID]
+        currentTrip = routesData[routeId]["directions"][directionId]
 
         # Prefer the trip with more stops. A tie keeps the first trip, even if the paths differ.
         if stopCount > currentTrip["stop_count"]:
-            routesData[routeID]["directions"][directionID] = {
-                "trip_id": tripID,
+            routesData[routeId]["directions"][directionId] = {
+                "trip_id": tripId,
                 "shape_id": trip["shape_id"],
                 "stop_count": stopCount,
                 "stops": []
@@ -59,19 +59,19 @@ for routeID, trips in allTrips.items():
 
 
 # Only expand the chosen trips into stop lists. These become the map circles and stop count.
-for routeID, routeData in routesData.items():
+for routeId, routeData in routesData.items():
 
-    for directionID, directionData in routeData["directions"].items():
+    for directionId, directionData in routeData["directions"].items():
 
-        tripID = directionData["trip_id"]
+        tripId = directionData["trip_id"]
 
         # Keep the order in the imported stop times, including repeated visits to a stop.
-        for stopTime in allStopTimes[tripID]:
+        for stopTime in allStopTimes[tripId]:
 
-            stopID = stopTime["stop_id"]
+            stopId = stopTime["stop_id"]
 
             directionData["stops"].append(
-                allStops[stopID]
+                allStops[stopId]
             )
 
 
