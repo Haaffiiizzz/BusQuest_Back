@@ -2,24 +2,17 @@ import subprocess
 import sys
 from pathlib import Path
 from update_transit import setLastChanged
+from utility.downloadGTFS import downloadGTFS
+from utility.createRoutes import createRoutes
+from utility.csvToJson import csvToJson
 
 ROOT = Path(__file__).resolve().parent
 
 def processGTFS():
-    scripts = [
-        "utility/csvToJson.py",
-        "utility/createRoutes.py"
-    ]
-
-    for script in scripts:
-        print(f"Running {script}...")
-        subprocess.run(
-            [sys.executable, script],
-            cwd=ROOT,
-            check=True
-        )
-
-    lastChanged = setLastChanged()
+    downloadGTFS()
+    csvToJson()
+    createRoutes()
+    lastChanged = setLastChanged() #update time since last change
     print(f"GTFS updated successfully: {lastChanged}")
 
 if __name__ == "__main__":
