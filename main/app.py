@@ -5,76 +5,49 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
+from update_transit import STAMP
+
+# The Bus routes screen uses these two GET endpoints. Browser clients can read them across origins.
 app = FastAPI(title="BusQuest Transit")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8081", "http://127.0.0.1:8081"],
+    allow_origins=["*"],
     allow_methods=["GET"],
 )
 
+# Resolve the feed relative to this project so the server can start from another directory.
 DATA = Path(__file__).resolve().parents[1] / "data"
 
-# Only these transit files get a URL. Requests never supply a filesystem path.
-JSON_FILES = {
-    "routes": "main/routes.json",
-    "routes_data": "main/routes_data.json",
-    "shapes": "main/shapes.json",
-    "stops": "main/stops.json",
-    "stop_times": "main/stop_times.json",
-    "trips": "main/trips.json",
-    "route_shapes": "routes/route_shapes.json",
-    "blue_stops": "routes/BLUE_stops.json",
-}
-GTFS_FILES = (
-    "agency.txt", "calendar.txt", "calendar_dates.txt", "fare_attributes.txt",
-    "fare_rules.txt", "feed_info.txt", "routes.txt", "shapes.txt", "stops.txt",
-    "stop_times.txt", "trips.txt", "LICENCE",
-)
-
-
-def file_endpoint(path: Path, media_type: str):
-    def serve():
-        if not path.is_file():
-            raise HTTPException(status_code=404, detail="Transit file unavailable")
-        # Send the file in chunks so even stop_times needs no JSON parsing here.
-        return FileResponse(path, media_type=media_type)
-
-    return serve
-
-
-def register(url: str, path: Path, media_type: str, group: str):
-    app.add_api_route(
-        url,
-        file_endpoint(path, media_type),
-        methods=["GET"],
-        name=path.name,
-        tags=[group],
-        response_class=FileResponse,
-        responses={200: {"content": {media_type: {}}}, 404: {"description": "Missing file"}},
-    )
-
-
-for name, relative_path in JSON_FILES.items():
-    register(f"/{name}", DATA / relative_path, "application/json", "Transit JSON")
-
-for filename in GTFS_FILES:
-    register(f"/gtfs/{filename}", DATA / "raw gtfs" / filename, "text/plain", "Raw GTFS")
-
-
+# The first three files connect a direction to its path and destination.
+# The last two provide the stop markers and the searchable list of buses.
 FEED_FILES = (
     DATA / "main/routes_data.json",
     DATA / "main/shapes.json",
     DATA / "main/trips.json",
     DATA / "raw gtfs/stops.txt",
+    DATA / "main/routes.json",
 )
 
 
-# File modification times form the cache key so a new feed replaces the old one.
+def read_last_changed():
+    # Only the publication timestamp is needed to check for updates.
+    try:
+        stamp = json.loads(STAMP.read_bytes())["last_changed"]
+        # A missing or invalid time must not make a phone discard its saved routes.
+        if type(stamp) is not int or stamp <= 0:
+            raise ValueError("Invalid timestamp")
+        return stamp
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise HTTPException(status_code=503, detail="Transit timestamp unavailable") from error
+
+
+# Reuse the prepared response until a new timestamp is published.
 @lru_cache(maxsize=1)
-def load_feed(versions: tuple[int, ...]):
+def build_snapshot(last_changed: int):
     routes, shapes, trips = (json.loads(path.read_bytes()) for path in FEED_FILES[:3])
+    # The trip headsign becomes the destination shown after "To" in the top panel.
     headsigns = {
         trip["trip_id"]: trip["trip_headsign"]
         for group in trips.values() for trip in group
@@ -83,6 +56,7 @@ def load_feed(versions: tuple[int, ...]):
     # The generated JSON splits some quoted stop names at commas.
     # Read the original coordinates by stop code while keeping the trip order.
     with FEED_FILES[3].open(encoding="utf-8-sig", newline="") as source:
+        # The code links each stop in a trip to the name and number shown when a rider taps its circle.
         stops = {
             row["stop_code"]: {
                 "code": row["stop_code"],
@@ -92,21 +66,18 @@ def load_feed(versions: tuple[int, ...]):
             }
             for row in csv.DictReader(source)
         }
-    return routes, shapes, headsigns, stops
+    # Every searchable route needs map data. Reject a partial import before phones save it.
+    catalog = json.loads(FEED_FILES[4].read_bytes())
+    if not catalog or catalog.keys() != routes.keys():
+        raise ValueError("Incomplete route catalog")
 
-
-@app.get("/routes/{route_id}", tags=["Transit JSON"])
-def get_route(route_id: str):
-    """Return the representative trip for each direction with ordered map coordinates."""
-    try:
-        routes, shapes, headsigns, stops = load_feed(tuple(p.stat().st_mtime_ns for p in FEED_FILES))
-        route = routes.get(route_id)
-        if route is None:
-            raise HTTPException(status_code=404, detail="Unknown route")
-
+    # Keep all directions together so Switch can redraw the map without another download.
+    for route_id, route in catalog.items():
         directions = []
-        for key, trip in route["directions"].items():
+        for key, trip in routes[route_id]["directions"].items():
+            # Sort numerically so point 10 follows point 9 when the map draws the colored line.
             points = sorted(shapes[trip["shape_id"]], key=lambda p: int(p["shape_pt_sequence"]))
+            # The map needs at least two points for a line and one stop for the trip details.
             if len(points) < 2 or not trip["stops"]:
                 raise ValueError("Incomplete route")
             directions.append({
@@ -116,9 +87,36 @@ def get_route(route_id: str):
                     {"latitude": float(p["shape_pt_lat"]), "longitude": float(p["shape_pt_lon"])}
                     for p in points
                 ],
+                # The app draws one circle per stop and uses the list length for the stop count.
                 "stops": [stops[stop["stop_code"]] for stop in trip["stops"]],
             })
-        return directions
-    except (OSError, KeyError, ValueError, TypeError) as error:
-        raise HTTPException(status_code=503, detail="Route data unavailable") from error
+        if not directions:
+            raise ValueError("Missing directions")
+        route["directions"] = directions
 
+    # Send the publication time and routes together so the phone can save them as one file.
+    return json.dumps(
+        {"last_changed": last_changed, "routes": catalog},
+        separators=(",", ":"), allow_nan=False,
+    ).encode()
+
+
+# Reopening Bus routes with a saved copy only needs this small check.
+@app.get("/transit/last-changed")
+def last_changed(response: Response):
+    """Return just the published timestamp in Unix milliseconds."""
+    # Ask intermediaries to leave the timestamp uncached so phones see a new publication.
+    response.headers["Cache-Control"] = "no-store"
+    return {"last_changed": read_last_changed()}
+
+
+# The app downloads the full map on first use or when the published time is newer.
+@app.get("/transit")
+def transit(requested_at: int | None = None):
+    """Send the full feed. The client request time never determines freshness."""
+    try:
+        body = build_snapshot(read_last_changed())
+    # A failed download lets the app keep its last working map or offer Retry on first use.
+    except (OSError, KeyError, ValueError, TypeError, AttributeError, csv.Error) as error:
+        raise HTTPException(status_code=503, detail="Transit data unavailable") from error
+    return Response(body, media_type="application/json", headers={"Cache-Control": "no-store"})

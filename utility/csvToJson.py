@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+# Convert the transit agency files into lookup tables used to build routes for the app.
 uniqueHeader = ["routes", "stops"]
 allHeaders = ["shapes", "stop_times", "trips", "routes", "stops"]
 
@@ -8,6 +9,7 @@ uniqueFiles = [ Path("data/raw gtfs") / f"{name}.txt" for name in uniqueHeader] 
 allFiles = [Path("data/raw gtfs") / f"{name}.txt" for name in allHeaders]
 
 
+# Each input file produces one JSON file. Its first column provides the lookup key.
 for file in allFiles:
     with open(file, "r") as txtFile:
         txtFile = txtFile.readlines()
@@ -17,17 +19,21 @@ for file in allFiles:
 
         n = len(headers)
         for line in txtFile[1:]:
+            # Splitting on commas can split quoted stop names. The API reads original stop names with a CSV reader.
             lineList = line.split(",")
 
+            # One route or stop ID identifies a single record.
             if file in uniqueFiles:
                 newDict[lineList[0]] = {headers[i].strip(): lineList[i+1].strip() for i in range(n)}
 
             else:
+                # Repeated keys group points by shape, stop times by trip and trips by route.
                 if lineList[0] in newDict:
                     newDict[lineList[0]].append({headers[i].strip(): lineList[i+1].strip() for i in range(n)})
                 else:
                     newDict[lineList[0]] = [{headers[i].strip(): lineList[i+1].strip() for i in range(n)}]
 
+        # The route builder uses these files before the completed feed is published.
         outputFile = Path("data/main") / file.with_suffix(".json").name
 
         with open(outputFile, "w") as newFile:
