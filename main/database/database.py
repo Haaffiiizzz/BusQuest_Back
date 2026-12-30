@@ -13,4 +13,4 @@ databaseUrl = f"postgresql+psycopg2://postgres:{databasePassword}@localhost/busq
 engine = create_engine(databaseUrl)
 
 # Create a session with Session() to work with the transit models in models.py.
-Session = sessionmaker(bind=engine)
+Session = sessionmaker(autoflush=False, bind=engine)

@@ -1,4 +1,30 @@
+# Local project notes and generated transit data
 BUSQUEST_ROADMAP.md
-.env
 data/
-*.json
+/last_changed.json
+
+# Local configuration
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Python environments and caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Logs and workstation files
+*.log
+.DS_Store
+Thumbs.db
+.idea/
