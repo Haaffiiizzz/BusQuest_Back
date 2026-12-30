@@ -109,7 +109,7 @@ def buildSnapshot(lastChanged: int):
 
     # Send the publication time and routes together so the phone can save them as one file.
     return json.dumps(
-        {"lastChanged": lastChanged, "routes": catalog},
+        {"lastChanged": lastChanged, "routes": catalog, "stops": list(stops.values())},
         separators=(",", ":"), allow_nan=False,
     ).encode()
 
