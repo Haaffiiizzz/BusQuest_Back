@@ -14,3 +14,7 @@ engine = create_engine(databaseUrl)
 
 # Create a session with Session() to work with the transit models in models.py.
 Session = sessionmaker(autoflush=False, bind=engine)
+
+def getDatabase():
+    with Session() as session:
+        yield session

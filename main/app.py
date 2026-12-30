@@ -10,8 +10,11 @@ from fastapi.responses import Response
 from main.route_geometry import offsetSharedPaths
 from update_transit import STAMP
 
+from main.routers import auth
+
 # The Bus routes screen uses these two GET endpoints. Browser clients can read them across origins.
 app = FastAPI(title="BusQuest Transit")
+app.include_router(auth.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -114,6 +117,9 @@ def buildSnapshot(lastChanged: int):
     ).encode()
 
 
+@app.get("/")
+def hello():
+    return "hello"
 # Reopening Bus routes with a saved copy only needs this small check.
 @app.get("/transit/lastChanged")
 def lastChanged(response: Response):
